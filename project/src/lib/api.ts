@@ -31,12 +31,23 @@ export interface PlatformPost {
   notes?: string
 }
 
+export interface UploadedImageRef {
+  url: string
+  publicId?: string
+  width?: number
+  height?: number
+  format?: string
+  bytes?: number
+  originalName: string
+}
+
 export interface RewriteResponse {
   model: string
   usedVision: boolean
   imagesProcessed: number
   tone: Tone
   posts: PlatformPost[]
+  images: UploadedImageRef[]
 }
 
 export interface RewriteParams {
@@ -156,6 +167,9 @@ export interface LinkedInPostResult {
 export interface PostToLinkedInParams {
   content: string
   hashtags?: string[]
+  /** Pre-hosted image URLs (e.g. Cloudinary). Preferred. */
+  imageUrls?: string[]
+  /** Fallback: raw files (backend will host them on Cloudinary or Ayrshare). */
   images?: File[]
   visibility?: "public" | "connections" | "loggedin"
   altText?: string[]
@@ -164,18 +178,37 @@ export interface PostToLinkedInParams {
 export async function postToLinkedIn(
   params: PostToLinkedInParams,
 ): Promise<LinkedInPostResult> {
-  const { content, hashtags, images, visibility, altText } = params
-  const fd = new FormData()
-  fd.append("content", content)
-  if (hashtags?.length) fd.append("hashtags", hashtags.join(","))
-  if (visibility) fd.append("visibility", visibility)
-  if (altText?.length) fd.append("altText", altText.join(","))
-  images?.forEach((file) => fd.append("images", file))
+  const { content, hashtags, imageUrls, images, visibility, altText } = params
+  const useMultipart = (images?.length ?? 0) > 0
 
-  const res = await fetch(`${API_BASE_URL}/api/post/linkedin`, {
-    method: "POST",
-    body: fd,
-  })
+  let res: Response
+  if (useMultipart) {
+    const fd = new FormData()
+    fd.append("content", content)
+    if (hashtags?.length) fd.append("hashtags", hashtags.join(","))
+    if (imageUrls?.length) fd.append("imageUrls", imageUrls.join(","))
+    if (visibility) fd.append("visibility", visibility)
+    if (altText?.length) fd.append("altText", altText.join(","))
+    images!.forEach((file) => fd.append("images", file))
+
+    res = await fetch(`${API_BASE_URL}/api/post/linkedin`, {
+      method: "POST",
+      body: fd,
+    })
+  } else {
+    res = await fetch(`${API_BASE_URL}/api/post/linkedin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        content,
+        hashtags,
+        imageUrls,
+        visibility,
+        altText,
+      }),
+    })
+  }
+
   if (!res.ok) throw await parseError(res)
   return (await res.json()) as LinkedInPostResult
 }

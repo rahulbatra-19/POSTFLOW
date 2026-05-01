@@ -17,7 +17,10 @@ export interface AyrshareUserStatus {
 export interface PostToLinkedInArgs {
   content: string;
   hashtags?: string[];
-  images: UploadedImage[];
+  /** If provided, used directly as Ayrshare `mediaUrls`. Preferred path. */
+  mediaUrls?: string[];
+  /** Fallback path: when no `mediaUrls` are given, these are uploaded via Ayrshare's own /media/uploadUrl flow. */
+  images?: UploadedImage[];
   visibility?: "public" | "connections" | "loggedin";
   altText?: string[];
 }
@@ -205,9 +208,14 @@ export async function postToLinkedIn(
 ): Promise<PostResult> {
   authHeaders(); // throws if not configured
 
-  const mediaUrls = args.images.length
-    ? await uploadImagesToAyrshare(args.images)
-    : [];
+  // Prefer pre-hosted URLs (e.g. Cloudinary); only fall back to uploading via
+  // Ayrshare's own storage if the caller didn't supply any URLs.
+  let mediaUrls: string[] = [];
+  if (args.mediaUrls && args.mediaUrls.length > 0) {
+    mediaUrls = args.mediaUrls;
+  } else if (args.images && args.images.length > 0) {
+    mediaUrls = await uploadImagesToAyrshare(args.images);
+  }
 
   const payload: Record<string, unknown> = {
     post: formatLinkedInBody(args.content, args.hashtags),

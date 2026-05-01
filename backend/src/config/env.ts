@@ -28,6 +28,11 @@ const EnvSchema = z.object({
     .string()
     .url()
     .default("https://api.ayrshare.com/api"),
+
+  CLOUDINARY_CLOUD_NAME: z.string().optional().default(""),
+  CLOUDINARY_API_KEY: z.string().optional().default(""),
+  CLOUDINARY_API_SECRET: z.string().optional().default(""),
+  CLOUDINARY_FOLDER: z.string().optional().default("aipost"),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -46,3 +51,8 @@ export const corsOrigins =
     : env.CORS_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean);
 
 export const ayrshareEnabled = env.AYRSHARE_API_KEY.length > 0;
+
+export const cloudinaryEnabled =
+  env.CLOUDINARY_CLOUD_NAME.length > 0 &&
+  env.CLOUDINARY_API_KEY.length > 0 &&
+  env.CLOUDINARY_API_SECRET.length > 0;

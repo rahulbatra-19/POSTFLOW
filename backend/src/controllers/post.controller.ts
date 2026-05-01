@@ -5,6 +5,10 @@ import {
   getUserStatus,
   postToLinkedIn,
 } from "../services/ayrshare.service.js";
+import {
+  isCloudinaryEnabled,
+  uploadImagesToCloudinary,
+} from "../services/cloudinary.service.js";
 import { PLATFORMS, type Platform, type UploadedImage } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 
@@ -38,6 +42,8 @@ const PostLinkedInBody = z.object({
     .max(3000, "LinkedIn posts must be 3000 characters or fewer"),
   hashtags: StringList,
   altText: StringList,
+  /** Pre-hosted image URLs (e.g. Cloudinary). Preferred over re-uploading. */
+  imageUrls: StringList,
   visibility: z.enum(["public", "connections", "loggedin"]).optional(),
 });
 
@@ -61,15 +67,32 @@ export async function postLinkedInController(
     if (!parsed.success) {
       throw new ApiError(400, "Invalid request body.", parsed.error.flatten());
     }
-    const { content, hashtags, altText, visibility } = parsed.data;
-    const images = filesToImages(req);
-    console.log("images", images);
+    const { content, hashtags, altText, visibility, imageUrls } = parsed.data;
+    const files = filesToImages(req);
+
+    // Resolve mediaUrls: prefer URLs supplied by caller; otherwise upload any
+    // attached files to Cloudinary; last resort, let Ayrshare host them.
+    let mediaUrls: string[] = imageUrls ?? [];
+    let imagesForAyrshareFallback: UploadedImage[] = [];
+    if (mediaUrls.length === 0 && files.length > 0) {
+      if (isCloudinaryEnabled()) {
+        const assets = await uploadImagesToCloudinary(files);
+        mediaUrls = assets.map((a) => a.url);
+      } else {
+        imagesForAyrshareFallback = files;
+      }
+    }
+    console.log(mediaUrls);
+
     const result = await postToLinkedIn({
       content,
       ...(hashtags ? { hashtags } : {}),
       ...(altText ? { altText } : {}),
       ...(visibility ? { visibility } : {}),
-      images,
+      ...(mediaUrls.length ? { mediaUrls } : {}),
+      ...(imagesForAyrshareFallback.length
+        ? { images: imagesForAyrshareFallback }
+        : {}),
     });
 
     res.status(200).json(result);

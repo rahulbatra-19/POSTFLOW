@@ -5,7 +5,7 @@ import {
   type PlatformPost,
   type RewriteResponse,
   type Tone,
-  type UploadedImage,
+  type UploadedImageRef,
 } from "../types/index.js";
 import { buildUserPrompt, SYSTEM_PROMPT } from "../prompts/platformPrompts.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -24,7 +24,7 @@ interface GenerateArgs {
   platforms: Platform[];
   audience?: string;
   callToAction?: string;
-  images: UploadedImage[];
+  images: UploadedImageRef[];
 }
 
 interface RawModelPost {
@@ -36,11 +36,6 @@ interface RawModelPost {
 
 interface RawModelOutput {
   posts: RawModelPost[];
-}
-
-function imageToDataUrl(image: UploadedImage): string {
-  const base64 = image.buffer.toString("base64");
-  return `data:${image.mimeType};base64,${base64}`;
 }
 
 function safeParseJson(text: string): RawModelOutput {
@@ -127,7 +122,7 @@ export async function generateRewrites(
     { type: "text", text: userText },
     ...images.map<Groq.Chat.ChatCompletionContentPart>((img) => ({
       type: "image_url",
-      image_url: { url: imageToDataUrl(img) },
+      image_url: { url: img.url },
     })),
   ];
 
@@ -178,5 +173,6 @@ export async function generateRewrites(
     imagesProcessed: images.length,
     tone,
     posts,
+    images,
   };
 }

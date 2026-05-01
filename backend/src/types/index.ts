@@ -29,12 +29,23 @@ export interface RewriteRequest {
   callToAction?: string;
 }
 
+export interface UploadedImageRef {
+  url: string;
+  publicId?: string;
+  width?: number;
+  height?: number;
+  format?: string;
+  bytes?: number;
+  originalName: string;
+}
+
 export interface RewriteResponse {
   model: string;
   usedVision: boolean;
   imagesProcessed: number;
   tone: Tone;
   posts: PlatformPost[];
+  images: UploadedImageRef[];
 }
 
 export interface UploadedImage {

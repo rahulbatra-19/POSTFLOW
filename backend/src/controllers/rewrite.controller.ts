@@ -2,11 +2,16 @@ import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { generateRewrites } from "../services/groq.service.js";
 import {
+  isCloudinaryEnabled,
+  uploadImagesToCloudinary,
+} from "../services/cloudinary.service.js";
+import {
   PLATFORMS,
   TONES,
   type Platform,
   type Tone,
   type UploadedImage,
+  type UploadedImageRef,
 } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 
@@ -69,7 +74,31 @@ export async function postRewrite(
 
     const { content, tone, audience, callToAction } = parsed.data;
     const platforms = parsed.data.platforms as Platform[];
-    const images = filesToImages(req);
+    const rawImages = filesToImages(req);
+
+    // If Cloudinary is configured, push images there first and reuse the
+    // hosted URLs for both Groq vision and any later publishing steps.
+    // Otherwise fall back to base64 data URLs (works only with Groq, not Ayrshare).
+    let images: UploadedImageRef[] = [];
+    if (rawImages.length > 0) {
+      if (isCloudinaryEnabled()) {
+        const assets = await uploadImagesToCloudinary(rawImages);
+        images = assets.map((a) => ({
+          url: a.url,
+          publicId: a.publicId,
+          width: a.width,
+          height: a.height,
+          format: a.format,
+          bytes: a.bytes,
+          originalName: a.originalName,
+        }));
+      } else {
+        images = rawImages.map((img) => ({
+          url: `data:${img.mimeType};base64,${img.buffer.toString("base64")}`,
+          originalName: img.originalName,
+        }));
+      }
+    }
 
     const result = await generateRewrites({
       content,

@@ -155,11 +155,13 @@ function PostImageGallery({
 
 function LinkedInPublishBar({
   post,
+  imageUrls,
   imageFiles,
   linkedInConnected,
   refreshRequired,
 }: {
   post: PlatformPost
+  imageUrls: string[]
   imageFiles: File[]
   linkedInConnected: boolean
   refreshRequired: boolean
@@ -169,10 +171,17 @@ function LinkedInPublishBar({
   const handlePublish = async () => {
     setPublish({ state: "publishing" })
     try {
+      // Prefer the Cloudinary URLs returned from /api/rewrite — that way we
+      // don't re-upload the images. Fall back to raw files only if we don't
+      // have URLs yet (e.g. Cloudinary wasn't configured at rewrite time).
       const result = await postToLinkedIn({
         content: post.content,
         hashtags: post.hashtags,
-        images: imageFiles,
+        ...(imageUrls.length
+          ? { imageUrls }
+          : imageFiles.length
+            ? { images: imageFiles }
+            : {}),
         visibility: "public",
       })
       setPublish({
@@ -259,12 +268,14 @@ function PostCard({
   imageUrls,
   imageNames,
   imageFiles,
+  cloudinaryUrls,
   integrations,
 }: {
   post: PlatformPost
   imageUrls: string[]
   imageNames: string[]
   imageFiles: File[]
+  cloudinaryUrls: string[]
   integrations: IntegrationsStatus | null
 }) {
   const [copied, setCopied] = useState(false)
@@ -344,6 +355,7 @@ function PostCard({
         {showLinkedInBar && integrations && (
           <LinkedInPublishBar
             post={post}
+            imageUrls={cloudinaryUrls}
             imageFiles={imageFiles}
             linkedInConnected={integrations.platforms.linkedin.connected}
             refreshRequired={integrations.platforms.linkedin.refreshRequired}
@@ -708,6 +720,7 @@ export function RewriterPage() {
                   imageUrls={result.imageUrls}
                   imageNames={result.imageNames}
                   imageFiles={result.imageFiles}
+                  cloudinaryUrls={result.response.images.map((i) => i.url)}
                   integrations={integrations}
                 />
               ))}
